@@ -8,12 +8,18 @@ class Component {
     this._eventHandlers = {};
     this._children = [];
     this._created = false;
+    this._destroyed = false;
     this._updatePending = null;
     sdk._register(this);
   }
 
   // Sets a prop. In update mode, buffers it; otherwise sets directly on _props.
   _setProp(key, val) {
+    // A destroyed component should not set anything.
+    if (this._destroyed) {
+      console.warn(`"${this.constructor.name}" destroyed, cannot "${key}"`);
+      return this;
+    }
     if (this._updatePending !== null) {
       this._updatePending[key] = val;
     } else {
@@ -37,9 +43,16 @@ class Component {
   // children update message until after any pending creates have been flushed,
   // ensuring child IDs are known on the client before the parent references them.
   children(...components) {
+    if (comp._destroyed) {
+      console.error("Invalid child component.");
+      return this;
+    }
     this._children = components;
     if (this._created) {
       this.sdk._scheduleCallback(() => {
+        // Component have been destroyed skip pending children
+        if (this._destroyed) return;
+
         this.sdk._send({
           type: "children",
           id: this.id,
@@ -84,7 +97,32 @@ class Component {
   }
 
   destroy() {
+    if (this._destroyed) return;
+    this._destroyed = true;
+
+    // Destroy all children before destroy parent.
+    const children = [...this._children];
+    for (const child of children) {
+      child.destroy();
+    }
+
     this.sdk._registry.delete(this.id);
+
+    // Remove component from the pending creation queue.
+    if (!this._created) {
+      this.sdk._pendingCreates = this.sdk._pendingCreates.filter(
+        (component) => component.id !== this.id
+      );
+    }
+
+    // Remove this component from other component's child.
+    for (const component of this.sdk._registry.values()) {
+      component._children = component._children.filter(
+        (child) => child.id !== this.id
+      );
+    }
+
+    if (!this._created) return;
     // Schedule the destroy into the batch so it is always sent atomically
     // alongside any creates/children updates triggered in the same event cycle.
     this.sdk._scheduleCallback(() => {
