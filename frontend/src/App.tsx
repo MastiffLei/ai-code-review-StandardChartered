@@ -42,6 +42,15 @@ function useServerUI() {
             if (existing) next.set(m.id, { ...existing, children: m.children });
           } else if (m.type === "destroy") {
             next.delete(m.id);
+            // Remove destroyed node from all parent.
+            for (const [id, node] of next) {
+              if (node.children.includes(m.id)) {
+                next.set(id, {
+                  ...node,
+                  children: node.children.filter((childId) => childId !== m.id),
+                });
+              }
+            }
           }
         };
         if (msg.type === "batch") {
