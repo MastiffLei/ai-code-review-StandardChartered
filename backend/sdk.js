@@ -147,15 +147,20 @@ class Text extends Component {
   }
 }
 
-class Container extends Component {}
+class Container extends Component { }
 
 class Input extends Component {
-  placeholder(val) {
-    return this._setProp("placeholder", val);
+  static {
+    ["placeholder", "value", "readOnly"].forEach((key) => {
+      this.prototype[key] = function (val) {
+        return this._setProp(key, val);
+      };
+    });
   }
 
-  value(val) {
-    return this._setProp("value", val);
+  clear() {
+    this.sdk._send({ type: "clear", id: this.id });
+    return this;
   }
 }
 
@@ -172,8 +177,8 @@ class SDK {
       try {
         const msg = JSON.parse(rawData);
         if (msg.type !== "event" || !msg.id || !msg.event) return console.error("Invalid client message.");
-          const component = this._registry.get(msg.id);
-          if (component) component._dispatch(msg.event, msg.payload ?? null);
+        const component = this._registry.get(msg.id);
+        if (component) component._dispatch(msg.event, msg.payload ?? null);
       } catch (err) {
         console.error("Failed to parse client message:", err);
       }

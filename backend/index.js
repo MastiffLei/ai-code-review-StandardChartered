@@ -40,7 +40,7 @@ wss.on("connection", (ws) => {
     if (!text) return;
 
     currentInputValue = "";
-    input.update().value("").flush();
+    input.clear();
 
     const todo = { text };
     const label = sdk.text().text(text).style({ flex: "1" });

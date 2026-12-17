@@ -6,6 +6,7 @@ type NodeData = {
   props: Record<string, unknown>;
   events: string[];
   children: string[];
+  clearVersion?: number;
 };
 
 type TreeState = Map<string, NodeData>;
@@ -37,6 +38,9 @@ function useServerUI() {
           } else if (m.type === "update") {
             const existing = next.get(m.id);
             if (existing) next.set(m.id, { ...existing, props: { ...existing.props, ...m.props } });
+          } else if (m.type === "clear") {
+            const existing = next.get(m.id);
+            if (existing) next.set(m.id, {...existing, clearVersion: ((existing.clearVersion ?? 0) + 1) % 2}); // clear type: clearversion 0<=>1
           } else if (m.type === "children") {
             const existing = next.get(m.id);
             if (existing) next.set(m.id, { ...existing, children: m.children });
@@ -69,6 +73,7 @@ function useServerUI() {
 }
 
 // Input needs local state so typing is instant, but syncs when server pushes a value update.
+// change clearversion to force clear local value
 function InputNode({
   node,
   sendEvent,
@@ -80,13 +85,18 @@ function InputNode({
 
   useEffect(() => {
     setLocalValue((node.props.value as string) ?? "");
-  }, [node.props.value]);
+  }, [node.props.value]); // press "add" button make props.value always empty, local value won't change, need force clear
+
+  useEffect(() => {
+    if (node.clearVersion !== undefined) setLocalValue("");
+  }, [node.clearVersion]);
 
   return (
     <input
       style={node.props.style as React.CSSProperties}
       placeholder={node.props.placeholder as string}
       value={localValue}
+      readOnly={node.props.readOnly as boolean}
       onChange={(e) => {
         setLocalValue(e.target.value);
         if (node.events.includes("change")) {
