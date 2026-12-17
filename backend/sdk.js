@@ -43,8 +43,12 @@ class Component {
   // children update message until after any pending creates have been flushed,
   // ensuring child IDs are known on the client before the parent references them.
   children(...components) {
-    if (comp._destroyed) {
+    if (components.some((comp) => !(comp instanceof Component) || (comp.sdk !== this.sdk) || comp._destroyed)) {
       console.error("Invalid child component.");
+      return this;
+    }
+    if (this instanceof Input) {
+      console.warn("Input cannot have children.");
       return this;
     }
     this._children = components;
@@ -56,7 +60,7 @@ class Component {
         this.sdk._send({
           type: "children",
           id: this.id,
-          children: components.map((c) => c.id),
+          children: this._children.map((c) => c.id),
         });
       });
     }
@@ -162,14 +166,14 @@ class SDK {
     this._pendingCreates = [];
     this._pendingCallbacks = [];
     this._flushScheduled = false;
+    this._batchBuffer = null; // buffer flush msg then send together
 
     ws.on("message", (rawData) => {
       try {
         const msg = JSON.parse(rawData);
-        if (msg.type === "event") {
+        if (msg.type !== "event" || !msg.id || !msg.event) return console.error("Invalid client message.");
           const component = this._registry.get(msg.id);
           if (component) component._dispatch(msg.event, msg.payload ?? null);
-        }
       } catch (err) {
         console.error("Failed to parse client message:", err);
       }
