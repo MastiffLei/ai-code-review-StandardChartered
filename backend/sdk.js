@@ -203,19 +203,34 @@ class SDK {
     // Topological sort (post-order DFS) so children are created before parents.
     const pending = this._pendingCreates.splice(0);
     const pendingSet = new Set(pending);
+    const visiting = new Set(); // Prevent circular
     const visited = new Set();
+    const components = [...this._registry.values()]; // Check all components
+    const parentCount = new Map(components.map((c) => [c.id, 0]));
     const sorted = [];
 
     const visit = (c) => {
+      // Detect circular in registry components.
+      if (visiting.has(c.id)) return console.error(`Circular: ${c.constructor.name}.`);
       if (visited.has(c.id)) return;
-      visited.add(c.id);
+      visiting.add(c.id);
+
       for (const child of c._children) {
-        if (pendingSet.has(child)) visit(child);
+        // Count how many times each component be a child in registry components. For isolated/multiple
+        if (parentCount.has(child.id)) parentCount.set(child.id, parentCount.get(child.id) + 1);
+        visit(child);
       }
-      sorted.push(c);
+      visiting.delete(c.id);
+      visited.add(c.id);
+      // Record pending components this creation.
+      if (pendingSet.has(c)) sorted.push(c);
     };
 
-    for (const c of pending) visit(c);
+    for (const c of components) visit(c);
+    // Warn if component isolated or be child multiple, root will always 0
+    for (const [id, count] of parentCount) {
+      if (count !== 1) console.warn(`Component: ${id} be child ${count} times.`);
+    }
     for (const c of sorted) c._sendCreate();
 
     // Run deferred callbacks (e.g. dynamic children updates on already-created components).
